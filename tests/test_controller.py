@@ -4,7 +4,9 @@ import csv
 import tempfile
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 from app.controller import (
     CURRENT_SCALE_A_PER_LSB,
@@ -488,6 +490,27 @@ class BenchControllerSimulationTests(unittest.TestCase):
         self.assertIn("estimated_torque_kgcm", rows[0])
         self.assertIn("estimated_torque_nm", rows[0])
         self.assertIn("operating_mode", rows[0])
+
+    def test_recordings_in_the_same_second_do_not_overwrite(self) -> None:
+        frozen = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+        names = []
+        with mock.patch("app.controller.datetime") as clock:
+            clock.now.return_value = frozen
+            for _ in range(3):
+                self.controller.start_recording("unit test")
+                names.append(self.controller.stop_recording()["name"])
+                if len(names) == 1:
+                    first = Path(self.temporary.name, "recordings", names[0])
+                    first_bytes = first.read_bytes()
+        self.assertEqual(
+            names,
+            [
+                "20260102-030405-unit-test.csv",
+                "20260102-030405-unit-test-1.csv",
+                "20260102-030405-unit-test-2.csv",
+            ],
+        )
+        self.assertEqual(first.read_bytes()[: len(first_bytes)], first_bytes)
 
     def test_emergency_stop_releases_every_motor(self) -> None:
         for motor_id in (1, 2, 3):

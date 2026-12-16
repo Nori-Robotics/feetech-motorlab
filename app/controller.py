@@ -1309,8 +1309,18 @@ class BenchController:
                 raise ControlError("A recording is already active")
             self.recordings_dir.mkdir(parents=True, exist_ok=True)
             timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-            path = self.recordings_dir / f"{timestamp}-{_safe_filename(label)}.csv"
-            self._recording_file = path.open("w", newline="", encoding="utf-8")
+            stem = f"{timestamp}-{_safe_filename(label)}"
+            suffix = 0
+            while True:
+                path = self.recordings_dir / (
+                    f"{stem}.csv" if not suffix else f"{stem}-{suffix}.csv"
+                )
+                try:
+                    self._recording_file = path.open("x", newline="", encoding="utf-8")
+                except FileExistsError:
+                    suffix += 1
+                else:
+                    break
             fields = [
                 "timestamp_utc",
                 "elapsed_s",
